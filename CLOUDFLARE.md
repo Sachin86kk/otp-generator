@@ -4,16 +4,14 @@
 
 For the existing repo, import Sachin86kk/otp-generator in Workers & Pages, branch main, root directory, Worker name otp-generator, no build step, deploy command `npx wrangler@4 deploy`. Use a new D1 database named pinpost-otp-v2 bound as DB. Wrangler supports automatic provisioning. If prompted select a new dedicated database. The first API request initializes tables. The hourly cron removes expired entries.
 
-The public homepage is always a simulation. Try a fictional address and check the test inbox. A sandbox success returns simulated true and verified false. Do not enter personal data. The Python server remains local only.
+## Website
 
-## Optional private email API
+Set BREVO_API_KEY and OTP_FROM as encrypted Worker secrets. Use a Brevo v3 API key and a sender address verified in the same account. The website requires both and never returns a preview code. The local Python sandbox remains available for offline development. A provider acceptance response is not proof of inbox delivery.
 
-Set separate Worker secrets OTP_API_KEY and OTP_PEPPER (generate each independently with `openssl rand -hex 32`), BREVO_API_KEY and OTP_FROM (verified sender address). Never commit credentials or send them to the browser. Real delivery is disabled without configuration. Brevo has separate quotas and terms.
+For a separate server integration set OTP_API_KEY to a random secret of at least 32 characters. Optionally set OTP_PEPPER to a separate random secret of at least 32 characters. Otherwise the Worker derives a domain-separated signing key from the Brevo credential. Rotating keys can invalidate outstanding codes.
 
-Use the README curl examples with your HTTPS Worker URL from a trusted backend. Use Content-Type application/json with a Content-Length of up to 2048 bytes. Only accept a 200 response with mode email, verified true and the expected email tied to the pending login. Never trust verification results supplied by a client. The Worker has no account or login system.
+Use the README curl examples with your Worker HTTPS URL from a trusted backend. Accept only verified true, mode email and the expected email from a server-side request tied to the pending session. Browser challenges use web-email and cannot verify private API challenges.
 
-Codes last five minutes with five attempts. A successful resend replaces the prior challenge. The public demo limits sends by IP and email together. Real email limits sends per address. Each has a 30-second cooldown and 10 sends per hour per subject. Global hourly caps are 200 demo and 100 email sends. Failed deliveries count. D1 stores email addresses for real challenges until cleanup. Public demo traffic can consume free quotas. Add bot protection before promoting widely.
+Public limits are 10 valid send requests per network address per hour, 5 per recipient per hour and 30 overall per hour. A shared cap limits provider attempts to 200 per 24-hour window. The private API allows 100 per hour and 10 per address per hour. Failed sends count. Add Turnstile before broad promotion. D1 retains recipient addresses until hourly cleanup after the five-minute expiry. Resend cooldown is 30 seconds. Five incorrect codes invalidate a challenge.
 
-## Tests
-
-Run `node --experimental-strip-types test-cloud.mjs` on Node 24 for local SQLite tests with mocked delivery. Use `npx wrangler@4 dev` for local Worker preview. Check the deployed homepage, resend cooldown and single-use verification separately after deployment.
+Run node --experimental-strip-types test-cloud.mjs on Node 24 for local SQLite tests with mocked email delivery.
