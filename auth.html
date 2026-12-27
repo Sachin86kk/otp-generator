@@ -37,12 +37,31 @@ footer{margin-top:25px;font-size:13px;flex-wrap:wrap}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:12px 18px;background:#142e32;color:white;border-radius:14px;width:max-content;max-width:92%;box-shadow:0 4px 12px #0002}
 video{width:100%;border-radius:16px}
 [hidden]{display:none!important}
+
+body{background:radial-gradient(ellipse at top right,#97dec82b,transparent 46%),var(--bg);min-height:100vh}
+main{padding:22px 0 40px;max-width:500px}header{margin-bottom:24px}header strong{display:flex;align-items:center}
+header strong:after{content:"V2";font-size:10px;letter-spacing:1px;padding:3px 7px;border:1px solid var(--line);border-radius:7px;margin-left:9px;color:var(--accent)}
+.hero{position:relative;overflow:hidden;padding:26px;background:linear-gradient(120deg,#0c2f33,#0d5049)}
+.hero:after{content:"";position:absolute;border:1px solid #8af4c938;width:155px;height:155px;right:-48px;top:-54px;border-radius:100%;box-shadow:0 0 0 14px #92f5d017,0 0 0 32px #92f5d012,0 0 0 52px #92f5d00a;pointer-events:none}
+.hero p{max-width:310px}.hero h1{font-size:clamp(26px,7vw,35px)}
+#cloud{padding:18px 20px}#cloud p{font-size:13px;margin:4px 0 6px}
+#who{overflow-wrap:anywhere}#google{display:flex;align-items:center;justify-content:center;gap:10px}
+#google b{color:#2865dc;font:bold 21px Arial}
+#cloud svg{width:26px;color:var(--accent);flex:none}
+#cards article:nth-child(even) .badge{background:#e9e5ff;color:#5840a7}
+#cards article{padding:18px 21px}
+#cards .plain{font-size:12px;color:var(--muted)}
+#sample article{margin-top:10px}#trial{margin:0}
+#gate article{margin-top:30px}
+#cloud .row{justify-content:flex-start}
+#out{margin-left:auto;flex:none;font-size:13px}
+@media(max-width:370px){article,.hero{padding:16px}.code{font-size:24px}.copy{padding:10px}}
 </style></head>
 <body><main>
 <header><strong><img src="192.png" alt="">Pinpost</strong><button id="lock" hidden>Lock</button><button id="install" class="plain">Install app</button></header>
 <section id="home">
 <article class="hero"><div class="tag">● &nbsp; AUTHENTICATOR</div>
-<h1>Your codes, offline.</h1><p>Keep sign-in codes for multiple accounts on this device.</p>
+<h1>Your codes, offline.</h1><p>One private vault for your accounts. Codes refresh automatically.</p>
 <button id="start">Set up authenticator &nbsp; →</button></article>
 <div class="row sp"><h2>Try a sample</h2><small>Demo only</small></div>
 <div id="sample"></div>
@@ -53,12 +72,12 @@ video{width:100%;border-radius:16px}
 <p id="hint"></p>
 <label>Passphrase<input id="pass" type="password" autocomplete="off" maxlength="200"></label>
 <label id="repeat">Confirm passphrase<input id="confirm" type="password" autocomplete="off"></label>
-<button class="primary wide" id="unlock">Continue</button><button class="wide" id="cancel">Back</button></article></section>
+<button class="primary wide" id="unlock">Continue</button><button class="wide" id="finger" hidden>Unlock with biometrics</button><button class="wide" id="cancel">Back</button></article></section>
 <section id="vault" hidden>
 <div class="row"><h1>My codes</h1><button class="primary" id="add">＋ Add</button></div>
 <p id="count"></p><input type="search" id="search" placeholder="Find an account" hidden>
 <div id="cards"></div>
-<button class="wide" id="backup">Save encrypted backup</button>
+<button class="wide" id="bio" hidden>Enable biometric unlock</button><button class="wide" id="backup">Save encrypted backup</button>
 </section>
 <section id="editor" hidden><article>
 <h2>Add account</h2><p>Open your service’s two-step verification settings and choose Authenticator app. Save its recovery codes separately.</p>
@@ -70,12 +89,16 @@ video{width:100%;border-radius:16px}
 <small>Manual keys use 6 digits, SHA-1 and 30 seconds. Never enter your account password.</small>
 <button class="primary wide" id="save">Save account</button><button class="wide" id="back">Cancel</button>
 </article></section>
+<article id="cloud">
+<div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8M12 21V10m-4 4 4-4 4 4"/></svg><strong id="who">Encrypted cloud sync</strong><button id="out" class="plain" hidden>Sign out</button></div>
+<p id="cloudState" role="status">Your passphrase stays on this device.</p>
+<button id="google" class="wide"><b>G</b>Continue with Google</button><button id="sync" class="wide" hidden>Sync now</button></article>
 <details id="guide"><summary>Install & recover</summary><p>Android Chrome → Menu → Install app. On iPhone, open in Safari → Share → Add to Home Screen. Install before adding accounts. The app and browser may have separate storage.</p>
 <p>Keep your passphrase and an encrypted backup safe. Clearing site data or losing this device can remove all codes. Pinpost cannot reset your passphrase.</p>
 <p id="offline">Checking offline availability…</p>
 <button id="restore" class="wide">Restore backup on empty device</button><input type="file" id="file" hidden accept=".json">
 </details>
-<footer><span>Local storage · No cloud sync</span><a href="/">Email OTP ↗</a></footer>
+<footer><span>Device vault · Optional sync</span><a href="/">Email OTP ↗</a></footer>
 </main><div role="status" id="toast" hidden></div>
 <script>
 'use strict'
@@ -119,7 +142,7 @@ async function otp(a,time){
 }
 async function derive(password,salt){
  const base=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey'])
- return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['encrypt','decrypt'])
 }
 async function seal(key,salt,list){
  const iv=bytes(12),data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(list)))
@@ -143,7 +166,7 @@ function show(id){
  $('cards').replaceChildren();$('sample').replaceChildren()
  if(id==='home')card(sample,$('sample'))
  if(id==='vault')draw()
- window.scrollTo(0,0)
+ cloudUI();window.scrollTo(0,0)
 }
 function gate(){
  const fresh=!current&&!restore
@@ -153,7 +176,7 @@ function gate(){
  show('gate')
 }
 function lock(){
- key=null;restore=null;list=[];clearTimeout(idle)
+ key=null;cloudRestore=null;restore=null;list=[];clearTimeout(idle)
  try{current=localStorage.getItem(store);if(current)gate();else show('home')}
  catch{show('home');$('start').disabled=true;note('Device storage unavailable')}
 }
@@ -176,8 +199,11 @@ $('unlock').onclick=async()=>{
   if(stamp!==serial)return
   if(localStorage.getItem(store)!==current)return lock()
   localStorage.setItem(store,data)
+  if(!current){localStorage.removeItem(bioId);localStorage.removeItem(synced)}
+  if(cloudRestore)track(cloudRestore)
+  cloudRestore=null
   current=data;key=k;salt=sl;list=items;restore=null
-  show('vault');touch()
+  show('vault');touch();syncNow(false)
  }catch{note('Check your passphrase, backup or storage')}
  finally{$('unlock').disabled=false}
 }
@@ -186,7 +212,7 @@ async function persist(items){
  if(serial!==stamp||!key)return
  if(localStorage.getItem(store)!==old)return lock()
  try{localStorage.setItem(store,data)}catch{return note('Storage full. Changes not saved.')}
- current=data;list=items;show('vault')
+ current=data;list=items;track({...meta(),dirty:true});show('vault');syncNow(false)
 }
 function card(a,target){
  const box=document.createElement('article')
@@ -258,6 +284,7 @@ $('scan').onclick=async()=>{
  }catch{stop();note('Use a standard TOTP QR or enter the key manually')}
 }
 $('backup').onclick=()=>{
+ if(native)return native.backup(current)
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([current],{type:'application/json'}))
  link.download='pinpost-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
@@ -270,7 +297,131 @@ $('file').onchange=async()=>{
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e})
 $('install').onclick=()=>{if(installPrompt){installPrompt.prompt();installPrompt=null}else{$('guide').open=true;$('guide').scrollIntoView()}}
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offline').textContent='Ready for offline use.').catch(()=>$('offline').textContent='Offline setup unavailable.')
+const native=window.PinpostAndroid
+let user=null,client=null,pendingBio,working=false,cloudRestore=null
+const synced='pinpost-sync2', bioId='pinpost-unlock2'
+const hexRandom=()=>Array.from(bytes(32),n=>n.toString(16).padStart(2,'0')).join('')
+function cloudText(t){$('cloudState').textContent=t}
+function meta(){return JSON.parse(localStorage.getItem(synced)||'{}')}
+function track(m){localStorage.setItem(synced,JSON.stringify(m))}
+async function api(path,body){
+ const method=body?(path==='vault'?'PUT':'POST'):'GET'
+ const r=await fetch('/sync/'+path,{method,cache:'no-store',headers:{'X-Pinpost':'vault2','X-Owner':user?.owner||'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+ if(!r.ok)throw Error(r.status===409?'Conflict · save a local backup before restoring.':r.status===401?'Sign in again to sync.':'Cloud unavailable. Your local vault stays on this device.')
+ return r.json()
+}
+function cloudUI(){
+ $('google').hidden=!!user;$('out').hidden=!user
+ $('sync').hidden=!user||!!current&&!key
+ $('sync').textContent=current?'Sync now':'Restore encrypted vault'
+ $('who').textContent=user?.email||'Encrypted cloud sync'
+ if(!current&&!$('home').hidden)$('home').querySelector('.hero').after($('cloud'));else $('guide').before($('cloud'));$('cloud').hidden=!$('editor').hidden
+ $('install').hidden=!!key||!!native
+ $('bio').hidden=!native
+ $('bio').textContent=localStorage.getItem(bioId)?'Disable biometric unlock':'Enable biometric unlock'
+ $('finger').hidden=!current||!native||!localStorage.getItem(bioId)
+ $('cancel').hidden=!!current
+}
+async function refresh(){
+ try{
+  const r=await api('status')
+  user=r.user;client=r.client
+  cloudText(user?'Unlock to sync or restore on a new device.':client?'Sign in to back up your encrypted codes.':'Google sign-in awaits owner setup. Local codes work offline.')
+  cloudUI()
+  if(user&&key)syncNow(false)
+ }catch{cloudText('Offline · changes stay on this device.')}
+}
+$('google').onclick=async()=>{
+ if(!client)await refresh()
+ if(!client)return note('Google login needs Cloudflare configuration or a connection.')
+ const verifier=hexRandom(),state=(native?'a':'w')+hexRandom()
+ sessionStorage.setItem('pp-login',JSON.stringify({verifier,state,at:Date.now()}))
+ const challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(verifier)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+ const q=new URLSearchParams({client_id:client,redirect_uri:location.origin+'/sync/callback',response_type:'code',scope:'openid email',state,code_challenge:challenge,code_challenge_method:'S256',prompt:'select_account'})
+ const link='https://accounts.google.com/o/oauth2/v2/auth?'+q
+ lock()
+ if(native)native.login(link);else location.assign(link)
+}
+async function finishLogin(result){
+ const saved=JSON.parse(sessionStorage.getItem('pp-login')||'null'),r=new URLSearchParams(result)
+ if(!saved||r.get('state')!==saved.state||Date.now()-saved.at>600000)return note('Sign-in expired. Try again.')
+ sessionStorage.removeItem('pp-login')
+ try{
+  if(!r.get('code'))throw Error('Sign-in cancelled.')
+  user=(await api('login',{code:r.get('code'),verifier:saved.verifier})).user
+  cloudUI();cloudText('Signed in. Unlock and tap Sync now, or restore a backup.')
+ }catch(e){note(e.message);refresh()}
+}
+$('out').onclick=async()=>{
+ try{await api('logout',{});user=null;cloudUI();cloudText('Signed out. Local codes remain on this device.');lock()}catch(e){note(e.message)}
+}
+async function syncNow(manual){
+ if(!user||working||(!manual&&(!key||meta().owner!==user.owner)))return
+ const owner=user.owner,local=current,stamp=serial,m=meta()
+ if(local&&(!key||m.owner&&m.owner!==owner))return cloudText('Unlock with the original Google account linked to this vault.')
+ if(!manual&&!m.rev)return
+ working=true
+ const stale=()=>owner!==user?.owner||stamp!==serial||local!==current||localStorage.getItem(store)!==local
+ try{
+  const cloud=await api('vault')
+  if(stale())return
+  if(!local){
+   if(!cloud.rev)return cloudText('No cloud backup yet. Create a vault on this device.')
+   restore=cloud.envelope;cloudRestore={owner,rev:cloud.rev};gate();return
+  }
+  if(!cloud.rev){
+   if(!manual||!confirm('Back up this encrypted vault to '+user.email+' and enable automatic sync?'))return
+  }else if(cloud.envelope===local){
+   track({owner,rev:cloud.rev});return cloudText('Up to date · encrypted')
+  }else if(m.rev!==cloud.rev){
+   if(!m.rev||m.dirty){
+    cloudText('Different copies found. Automatic overwrite blocked.')
+    if(!manual||!confirm('Keep a local backup first. Replace this device’s codes with the cloud version?'))return
+   }
+   const obj=JSON.parse(cloud.envelope)
+   if(obj.salt!==b64(salt))return cloudText('Different vault. Restore on an empty device instead.')
+   const items=await openVault(key,obj)
+   if(stale())return
+   localStorage.setItem(store,cloud.envelope);current=cloud.envelope;list=items
+   track({owner,rev:cloud.rev});draw();return cloudText('Updated from encrypted backup.')
+  }
+  const r=await api('vault',{rev:cloud.rev,envelope:local})
+  if(stale())return
+  track({owner,rev:r.rev});cloudText('Synced · encrypted on this device')
+ }catch(e){cloudText(e.message)}
+ finally{working=false}
+}
+$('sync').onclick=()=>syncNow(true)
+setInterval(()=>{if(!document.hidden&&key&&$('editor').hidden)syncNow(false)},60000)
+window.addEventListener('online',refresh)
+$('bio').onclick=async()=>{
+ if(localStorage.getItem(bioId)){native.clearBio();localStorage.removeItem(bioId);cloudUI();return}
+ const stamp=serial,rawKey=await crypto.subtle.exportKey('raw',key)
+ if(stamp!==serial)return
+ pendingBio=stamp;native.enable(b64(new Uint8Array(rawKey)))
+}
+$('finger').onclick=()=>{pendingBio=serial;native.unlock()}
+async function bioResult(value){
+ if(pendingBio!==serial)return
+ pendingBio=null
+ if(value==='enabled'){localStorage.setItem(bioId,'1');cloudUI();note('Biometric unlock enabled');return}
+ if(!value)return note('Use your passphrase or try biometrics again.')
+ const stamp=serial
+ try{
+  const obj=JSON.parse(current),k=await crypto.subtle.importKey('raw',raw(value),'AES-GCM',true,['encrypt','decrypt'])
+  const items=await openVault(k,obj)
+  if(stamp!==serial)return
+  key=k;salt=raw(obj.salt);list=items;show('vault');touch();syncNow(false)
+ }catch{note('Unlock with your passphrase and re-enable biometrics.')}
+}
+
+if(native){$('offline').textContent='Offline codes are built into this app.';$('guide').querySelector('p').textContent='Use a strong passphrase. Enable biometric unlock after setting up your vault.'}
+else if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offline').textContent='Ready for offline use.').catch(()=>$('offline').textContent='Offline setup unavailable.')
 else $('offline').textContent='Offline installation is unavailable here.'
 lock()
+if(location.hash.startsWith('#state=')){
+ const result=location.hash.slice(1)
+ history.replaceState(null,'',location.pathname)
+ finishLogin(result)
+}else refresh()
 </script></body></html>

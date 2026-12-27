@@ -1,3 +1,4 @@
+import {syncApi,sweep} from "./sync.ts"
 import page from "./index.html"
 import auth from "./auth.html"
 import { handle, cleanup } from "./cloud.ts"
@@ -9,7 +10,7 @@ const manifest = {
   icons:[192,512].map(size=>({src:size+".png",sizes:size+"x"+size,type:"image/png"}))
 }
 const sw = `
-const cacheName='pinpost-auth-1'
+const cacheName='pinpost-auth-2'
 const files=['/auth/','/auth/manifest.webmanifest','/auth/192.png','/auth/512.png']
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
@@ -36,6 +37,7 @@ const home=page.replace('</nav>','<a style="color:#6045d5;font-weight:600;font-s
 export default {
  fetch(request,env){
    const url=new URL(request.url)
+   if(url.pathname.startsWith('/sync/'))return syncApi(request,env)
    if(request.method==='GET'){
      switch(url.pathname){
        case '/auth': return Response.redirect(url.origin+'/auth/',302)
@@ -48,5 +50,5 @@ export default {
    }
    return handle(request,env,home)
  },
- scheduled(_event,env,ctx){ctx.waitUntil(cleanup(env.DB))}
+ scheduled(_event,env,ctx){ctx.waitUntil(Promise.all([cleanup(env.DB),sweep(env.DB)]))}
 }
