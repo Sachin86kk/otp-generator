@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pinpost • OTP verification</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#192241;font:15px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #e3e6ee}
+nav,main{width:min(940px,92%);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{height:76px}strong{display:flex;gap:10px;align-items:center;font-size:22px;letter-spacing:-1px}
+svg{width:38px}b{font-size:13px;color:#226357;background:#e3f7ee;border-radius:30px;padding:6px 14px;text-transform:capitalize}
+main{padding:7vh 0}h1,h2,p{margin:0}h1{letter-spacing:-1.7px;font-size:clamp(30px,5vw,42px)}p,small{color:#67718a}section{display:grid;grid-template-columns:1.3fr 1fr;gap:22px;margin:32px 0}
+article,aside{border-radius:22px;padding:clamp(22px,4vw,38px);background:white;border:1px solid #e1e4ef;box-shadow:0 6px 16px #19224105}
+aside{background:radial-gradient(ellipse at top right,#5642b6,transparent 70%),#211c49;color:white;border:none}aside p,aside small{color:#cdc8ed}
+h2{font-size:23px;letter-spacing:-.6px;margin:20px 0 6px}small{font-size:13px}label{display:block;margin:24px 0 8px;font-weight:600;font-size:14px}
+input,button{width:100%;font:inherit;border-radius:11px;padding:14px;border:1px solid #ced2e1;color:inherit}
+input:focus{outline:3px solid #e6deff;border-color:#6546ea}button{cursor:pointer;background:#6446e9;color:white;font-weight:600;margin-top:18px;border:none}button:hover{background:#5234d2}button:disabled{opacity:.55;cursor:default}
+.link,.link:hover{background:none;color:#6045d5;width:auto;padding:0;font-size:14px}
+#pin,output{font:600 26px monospace;letter-spacing:.3em;text-align:center}output{display:block;margin:30px 0 20px;background:#ffffff12;border:1px dashed #ffffff54;padding:22px 0;border-radius:14px}
+#copy{background:#fff;color:#392d83}#error{color:#b83249;margin-top:12px;font-size:14px}[hidden]{display:none!important}
+#desc{overflow-wrap:anywhere}details{padding:18px 0;border-top:1px solid #dfe2ec}summary{cursor:pointer;font-weight:600}code{overflow-wrap:anywhere}details p{margin:12px 0}
+@media(max-width:720px){section{grid-template-columns:1fr;margin-top:20px}main{padding:28px 0}nav{height:64px}h2{margin-top:10px}}
+</style>
+<header><nav><strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#6446e9"/><path d="M9 20l7 7 15-15M9 13l5 5" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round"/></svg>Pinpost</strong><b>● __MODE__ mode</b></nav></header>
+<main><h1>OTP verification</h1><p>Send a one-time code and check it here.</p>
+<section><article><small id="stage">STEP 1 OF 2</small>
+<h2 id="title">Enter your email</h2><p id="desc"></p>
+<form id="form"><div id="first"><label for="email">Email address</label><input type="email" id="email" placeholder="you@example.com" required maxlength="254"></div>
+<div hidden id="second"><label for="pin">6-digit code</label><input id="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled required></div>
+<button id="submit">Send code →</button></form><div id="error" role="alert"></div>
+<div class="row" id="links" hidden><button class="link" id="back">Change email</button><button class="link" id="again">Resend</button></div></article>
+<aside><small>✉　DELIVERY</small><h2 id="inbox"></h2><p id="note"></p><output id="preview">– – – – – –</output><button hidden id="copy">Use this code</button><small id="time">5 min expiry　·　5 attempts</small></aside></section>
+<details><summary>Developer API</summary><p>From a local backend, set the bearer token using OTP_API_KEY. Send JSON to these endpoints.</p>
+<code>POST /v1/send　{"email":"you@example.com"}</code><p>Save the returned id on your server.</p>
+<code>POST /v1/verify　{"id":"…","code":"123456"}</code><p>Sandbox results are simulations. See README for integration limits.</p></details></main>
+<script>
+const $=id=>document.getElementById(id), demo='__MODE__'==='sandbox'
+let state=0, issued, start, busy=false
+$('inbox').textContent=demo?'Test inbox':'Email inbox'
+$('note').textContent=demo?'Codes appear here for testing. No email is sent.':'Check your email for the code. It won’t appear on this screen.'
+function render(n){
+ state=n
+ $('stage').textContent=['STEP 1 OF 2','STEP 2 OF 2','✓ COMPLETE'][n]
+ $('title').textContent=['Enter your email','Verify your code',demo?'Test passed':'Email verified'][n]
+ $('desc').textContent=[demo?'Use a sample address to try the flow.':'A code will be sent to your inbox.',(demo?'Test code for ':'Code sent to ')+$('email').value,demo?'The test code was accepted. Email ownership was not checked.':'Your one-time code has been used.'][n]
+ $('first').hidden=$('email').disabled=n!==0
+ $('second').hidden=$('pin').disabled=$('links').hidden=n!==1
+ $('pin').value='';$('error').textContent=''
+ $('submit').textContent=['Send code →','Verify code →','Start again'][n]
+ $('preview').hidden=!demo
+ $('preview').textContent=n===1&&demo?issued.preview:'------'
+ $('copy').hidden=n!==1||!demo
+ $('time').textContent=n===2?'Code consumed':'5 min expiry　·　5 attempts'
+ tick()
+ if(n===1)$('pin').focus()
+}
+function tick(){
+ if(state!==1)return
+ let s=Math.floor((Date.now()-start)/1000), r=issued.resendIn-s, t=issued.expiresIn-s
+ $('again').disabled=busy||r>0
+ $('again').textContent=r>0?'Resend in '+r+'s':'Resend code'
+ $('time').textContent=t>0?'Expires in '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0'):'Expired'
+ if(t<=0){$('preview').textContent='------';$('copy').hidden=true}
+}
+async function send(check){
+ if(busy)return
+ busy=$('submit').disabled=$('back').disabled=$('email').readOnly=true
+ $('error').textContent='';tick()
+ try{
+ const res=await fetch('/v1/'+(check?'verify':'send'),{method:'POST',headers:{'Content-Type':'application/json','X-Pinpost':'local'},body:JSON.stringify(check?{id:issued.id,code:$('pin').value}:{email:$('email').value})})
+ const data=await res.json()
+ if(!res.ok){$('error').textContent=data.error;if(res.status===410){$('copy').hidden=true;$('preview').textContent='------';$('time').textContent='Code inactive';issued.expiresIn=0}return}
+ if(check){issued=null;render(2)}else{issued=data;start=Date.now();render(1)}
+ }catch{$('error').textContent='Could not reach Pinpost. Check the local server.'}
+ finally{busy=$('submit').disabled=$('back').disabled=$('email').readOnly=false;tick()}
+}
+$('form').onsubmit=e=>{e.preventDefault();if(state===2){$('email').value='';render(0)}else send(state===1)}
+$('again').onclick=()=>send(false)
+$('back').onclick=()=>render(0)
+$('copy').onclick=()=>{$('pin').value=issued.preview;$('pin').focus()}
+render(0);setInterval(tick,500)
+</script></html>
